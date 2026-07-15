@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CLSU CAO Attendance Scanner</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HTML5 QR Code library for camera scanning -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        /* Custom CLSU Green and Gold Theme */
+        :root {
+            --clsu-green: #006633;
+            --clsu-gold: #FFC000;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .bg-clsu-green { background-color: var(--clsu-green); }
+        .text-clsu-green { color: var(--clsu-green); }
+        .border-clsu-green { border-color: var(--clsu-green); }
+        
+        /* Scanner UI Overrides */
+        #reader { width: 100%; border-radius: 0.5rem; overflow: hidden; border: 2px solid var(--clsu-green); }
+        #reader__scan_region { background-color: white; }
+        #reader__dashboard_section_csr span { color: red !important; }
+        #reader button { 
+            background-color: var(--clsu-green); 
+            color: white; 
+            padding: 0.5rem 1rem; 
+            border-radius: 0.375rem; 
+            border: none; 
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 sm:p-8">
+
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col">
+        
+        <!-- Header -->
+        <header class="bg-clsu-green text-white p-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <i class="ph-fill ph-shield-check text-3xl text-yellow-400"></i>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">CAO Scanner</h1>
+                    <p class="text-xs text-green-200">Secure Verification Mode</p>
+                </div>
+            </div>
+            <div id="clock" class="text-sm font-mono bg-green-800 px-2 py-1 rounded">00:00:00</div>
+        </header>
+
+        <main class="flex-grow p-4 flex flex-col gap-4">
+            
+            <!-- Camera Container -->
+            <div id="scanner-container" class="flex flex-col items-center">
+                <p class="text-sm text-gray-500 mb-2 text-center">Point camera at Student's CAO QR Code</p>
+                <div id="reader" class="w-full max-w-[300px] shadow-inner"></div>
+            </div>
+
+            <div id="verification-card" class="hidden flex-col items-center bg-gray-50 border-2 border-clsu-green rounded-xl p-4 shadow-md transition-all">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">Verify Identity</h2>
+                
+                <img id="student-photo" src="" alt="Student Photo" class="w-24 h-24 rounded-full border-4 border-white shadow-lg object-cover mb-3">
+                
+                <h3 id="student-name" class="text-xl font-bold text-gray-800 text-center">Student Name</h3>
+                <p id="student-id" class="text-clsu-green font-mono font-bold mb-1">ID: ----</p>
+                <span id="student-group" class="bg-yellow-100 text-yellow-800 text-xs font-semibold px-2.5 py-0.5 rounded-full mb-4">Group</span>
+
+                <div class="flex w-full gap-2 mt-2">
+                    <button onclick="logAttendance('IN')" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg font-bold flex items-center justify-center gap-2 transition">
+                        <i class="ph-bold ph-sign-in"></i> Time IN
+                    </button>
+                    <button onclick="logAttendance('OUT')" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-2 rounded-lg font-bold flex items-center justify-center gap-2 transition">
+                        <i class="ph-bold ph-sign-out"></i> Time OUT
+                    </button>
+                </div>
+                <button onclick="resetScanner()" class="w-full mt-2 text-gray-500 hover:text-gray-700 text-sm py-2">
+                    Cancel (Wrong Person)
+                </button>
+            </div>
+
+            <div class="mt-4 border-t pt-4">
+                <h3 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                    <i class="ph-bold ph-clock-counter-clockwise"></i> Session Logs
+                </h3>
+                <div class="bg-gray-50 rounded-lg border h-40 overflow-y-auto p-2" id="logs-container">
+                    <!-- Logs will be injected here -->
+                    <p class="text-xs text-center text-gray-400 mt-10">No scans yet in this session.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Mock Database for the Prototype
+        // In a real app, this would be fetched from Google Sheets or Firebase
+        const database = {
+            "24-2094": { name: "Chelseah Sopiah D.G Patrimonio", group: "Maestro Singers (Soprano)", photo: "https://placehold.co/200x200/006633/FFFFFF?text=CP" },
+            "24-0059": { name: "Franzine Irish M. Gadiano", group: "Maestro Singers (Soprano)", photo: "https://placehold.co/200x200/FFC000/000000?text=FG" },
+            "23-2548": { name: "Noriel S. Gadiano", group: "Maestro Singers (Bass)", photo: "https://placehold.co/200x200/006633/FFFFFF?text=NG" },
+            "23-4200": { name: "Carl Joshua Kier Coloma", group: "Maestro Singers (Tenor)", photo: "https://placehold.co/200x200/FFC000/000000?text=CC" }
+        };
+
+        // State variables
+        let html5QrcodeScanner;
+        let currentStudentId = null;
+        const logs = [];
+
+        // UI Elements
+        const scannerContainer = document.getElementById('scanner-container');
+        const verificationCard = document.getElementById('verification-card');
+        const studentPhoto = document.getElementById('student-photo');
+        const studentName = document.getElementById('student-name');
+        const studentIdDisplay = document.getElementById('student-id');
+        const studentGroup = document.getElementById('student-group');
+        const logsContainer = document.getElementById('logs-container');
+        const clockDisplay = document.getElementById('clock');
+
+        function initApp() {
+            updateClock();
+            setInterval(updateClock, 1000);
+
+            // Initialize the QR Scanner
+            html5QrcodeScanner = new Html5QrcodeScanner(
+                "reader", { fps: 10, qrbox: {width: 250, height: 250} }, /* verbose= */ false);
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        }
+
+        function updateClock() {
+            const now = new Date();
+            clockDisplay.innerText = now.toLocaleTimeString('en-US', { hour12: false });
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Stop scanning temporarily
+            html5QrcodeScanner.pause();
+            
+            // Assume the QR code just contains the Student ID (e.g., "24-2094")
+            const scannedId = decodedText.trim();
+            
+            // Lookup in database
+            if (database[scannedId]) {
+                showVerificationCard(scannedId, database[scannedId]);
+            } else {
+                alert("Unregistered QR Code or Invalid ID format.");
+                html5QrcodeScanner.resume();
+            }
+        }
+
+        function onScanFailure(error) {
+            // handle scan failure, usually better to ignore and keep scanning
+        }
+
+        function showVerificationCard(id, studentData) {
+            currentStudentId = id;
+            
+            // Populate data
+            studentPhoto.src = studentData.photo;
+            studentName.innerText = studentData.name;
+            studentIdDisplay.innerText = `ID: ${id}`;
+            studentGroup.innerText = studentData.group;
+
+            // Switch UI
+            scannerContainer.classList.add('hidden');
+            verificationCard.classList.remove('hidden');
+            verificationCard.classList.add('flex');
+        }
+
+        function resetScanner() {
+            currentStudentId = null;
+            verificationCard.classList.add('hidden');
+            verificationCard.classList.remove('flex');
+            scannerContainer.classList.remove('hidden');
+            html5QrcodeScanner.resume();
+        }
+
+        function logAttendance(action) {
+            if (!currentStudentId) return;
+
+            const studentData = database[currentStudentId];
+            const timestamp = new Date();
+            
+            // Create log entry
+            const logEntry = {
+                id: currentStudentId,
+                name: studentData.name,
+                action: action,
+                time: timestamp.toLocaleTimeString()
+            };
+            
+            logs.unshift(logEntry); // Add to beginning of array
+            renderLogs();
+            
+            // Visual feedback
+            alert(`Success! ${studentData.name} clocked ${action}.`);
+            
+            // Reset for next student
+            resetScanner();
+        }
+
+        function renderLogs() {
+            if (logs.length === 0) return;
+            
+            logsContainer.innerHTML = ''; // Clear current logs
+            
+            logs.forEach(log => {
+                const actionColor = log.action === 'IN' ? 'text-blue-600' : 'text-red-500';
+                const logHTML = `
+                    <div class="flex justify-between items-center bg-white p-2 mb-2 rounded border shadow-sm text-sm">
+                        <div class="flex flex-col">
+                            <span class="font-bold text-gray-800">${log.name}</span>
+                            <span class="text-xs text-gray-500">${log.id}</span>
+                        </div>
+                        <div class="flex flex-col items-end">
+                            <span class="font-bold ${actionColor}">Time ${log.action}</span>
+                            <span class="text-xs text-gray-400">${log.time}</span>
+                        </div>
+                    </div>
+                `;
+                logsContainer.innerHTML += logHTML;
+            });
+        }
+
+        // Start the app when DOM is loaded
+        window.onload = initApp;
+    </script>
+</body>
+</html>
