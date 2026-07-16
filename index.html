@@ -3,86 +3,87 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CAO Attendance Scanner</title>
-    <script src="https://rawgit.com/schmich/instascan-builds/master/instascan.min.js"></script>
+    <title>CLSU CAO Attendance Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-        .scanner-card { width: 100%; max-width: 400px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
-        video { width: 100%; border-radius: 8px; background: #000; }
-        .student-info { margin-top: 20px; display: none; }
-        button { width: 45%; padding: 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: white; transition: 0.2s; }
-        button:active { transform: scale(0.98); }
-        .btn-in { background-color: #004a99; } /* CLSU Blue */
-        .btn-out { background-color: #d32f2f; }
-        .status-msg { margin-top: 15px; font-weight: bold; color: #333; }
+        :root { --clsu-green: #006633; }
+        .bg-clsu-green { background-color: var(--clsu-green); }
     </style>
 </head>
-<body>
+<body class="min-h-screen bg-gray-100 flex flex-col items-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-4">
+        <header class="bg-clsu-green text-white p-4 rounded-xl mb-4 text-center font-bold text-lg">CAO Attendance Scanner</header>
+        
+        <div id="scanner-container">
+            <div id="reader" class="w-full border-2 border-green-800 rounded-lg"></div>
+        </div>
 
-<div class="scanner-card">
-    <h3>CAO Attendance Scanner</h3>
-    <video id="preview"></video>
-    
-    <div id="studentInfo" class="student-info">
-        <h2 id="studentName">Name</h2>
-        <p id="studentId">ID</p>
-        <p id="studentGroup" style="font-style: italic;"></p>
-        <button class="btn-in" onclick="logAttendance('Time IN')">Time IN</button>
-        <button class="btn-out" onclick="logAttendance('Time OUT')">Time OUT</button>
+        <div id="verification-card" class="hidden flex-col items-center">
+            <img id="student-photo" src="https://placehold.co/150x150" class="w-24 h-24 rounded-full mb-3 border-4 border-gray-200">
+            <h3 id="student-name" class="font-bold text-lg">Loading...</h3>
+            <p id="student-id" class="text-green-800 font-mono"></p>
+            <div class="flex gap-2 w-full mt-4">
+                <button onclick="logAttendance('IN')" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold">Time IN</button>
+                <button onclick="logAttendance('OUT')" class="flex-1 bg-red-600 text-white py-2 rounded-lg font-bold">Time OUT</button>
+            </div>
+            <button onclick="resetScanner()" class="mt-4 text-sm text-gray-500">Cancel</button>
+        </div>
+        <div id="status" class="mt-4 text-center font-bold"></div>
     </div>
-    <div id="status" class="status-msg"></div>
-</div>
 
-<script>
-    const database = {
-        "23-2548": { name: "Noriel S. Gadiano", group: "Maestro Singers (Bass)" }
-    };
-
-    let scanner = new Instascan.Scanner({ video: document.getElementById('preview') });
-    let currentStudentId = "";
-
-    scanner.addListener('scan', function (content) {
-        if (database[content]) {
-            currentStudentId = content;
-            document.getElementById('studentName').innerText = database[content].name;
-            document.getElementById('studentId').innerText = "ID: " + content;
-            document.getElementById('studentGroup').innerText = database[content].group;
-            document.getElementById('studentInfo').style.display = 'block';
-            document.getElementById('status').innerText = "";
-        } else {
-            alert("Unregistered QR Code or Invalid ID format.");
+    <script>
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbznNwXNO4b4hTp5XPcM07nCBGjkLgP3f-h3erVDQt-XiHTWLVH4qMneeG5-s6QKUIny/exec";
+        let html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 }, false);
+        
+        async function onScanSuccess(decodedText) {
+            html5QrcodeScanner.pause();
+            document.getElementById('status').innerText = "Fetching user...";
+            
+            try {
+                const response = await fetch(`${WEB_APP_URL}?id=${decodedText.trim()}`);
+                const student = await response.json();
+                
+                if (student.error) throw new Error("Student not found");
+                
+                document.getElementById('student-name').innerText = student.name;
+                document.getElementById('student-id').innerText = `ID: ${student.id}`;
+                document.getElementById('student-photo').src = student.photo || "https://placehold.co/150x150";
+                
+                document.getElementById('scanner-container').classList.add('hidden');
+                document.getElementById('verification-card').classList.remove('hidden');
+                document.getElementById('verification-card').classList.add('flex');
+                document.getElementById('status').innerText = "";
+            } catch (err) {
+                alert("Student not found in Master Directory.");
+                resetScanner();
+            }
         }
-    });
 
-    Instascan.Camera.getCameras().then(function (cameras) {
-        if (cameras.length > 0) scanner.start(cameras[0]);
-        else alert('No cameras found.');
-    });
-
-    async function logAttendance(action) {
-        const studentData = database[currentStudentId];
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzzHoFdFsz83wRsBDHJ8sbRTICQEO-8E8m9ZmXPvKpUE9uRTwdvlGUCfbh-Bn0xj7Pu/exec"; 
-
-        document.getElementById('status').innerText = "Logging data...";
-
-        try {
+        async function logAttendance(action) {
+            const id = document.getElementById('student-id').innerText.replace("ID: ", "");
+            const name = document.getElementById('student-name').innerText;
+            
+            document.getElementById('status').innerText = "Logging...";
             await fetch(WEB_APP_URL, {
                 method: 'POST',
                 mode: 'no-cors',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: currentStudentId,
-                    name: studentData.name,
-                    group: studentData.group,
-                    action: action
-                })
+                body: JSON.stringify({ id, name, action })
             });
-            document.getElementById('status').innerText = "Success! Logged: " + action;
-            setTimeout(() => { document.getElementById('studentInfo').style.display = 'none'; }, 2000);
-        } catch (error) {
-            document.getElementById('status').innerText = "Error connecting to server.";
+            alert("Attendance Logged!");
+            resetScanner();
         }
-    }
-</script>
+
+        function resetScanner() {
+            document.getElementById('scanner-container').classList.remove('hidden');
+            document.getElementById('verification-card').classList.add('hidden');
+            document.getElementById('verification-card').classList.remove('flex');
+            document.getElementById('status').innerText = "";
+            html5QrcodeScanner.resume();
+        }
+
+        html5QrcodeScanner.render(onScanSuccess, (err) => {});
+    </script>
 </body>
 </html>
