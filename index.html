@@ -178,27 +178,27 @@
             html5QrcodeScanner.resume();
         }
 
-        function logAttendance(action) {
+        async function logAttendance(action) {
             if (!currentStudentId) return;
-
+        
             const studentData = database[currentStudentId];
-            const timestamp = new Date();
             
-            // Create log entry
-            const logEntry = {
-                id: currentStudentId,
-                name: studentData.name,
-                action: action,
-                time: timestamp.toLocaleTimeString()
-            };
+            // Send data to Google Sheet
+            const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzzHoFdFsz83wRsBDHJ8sbRTICQEO-8E8m9ZmXPvKpUE9uRTwdvlGUCfbh-Bn0xj7Pu/exec"; // <--- Put your URL here
             
-            logs.unshift(logEntry); // Add to beginning of array
-            renderLogs();
-            
-            // Visual feedback
-            alert(`Success! ${studentData.name} clocked ${action}.`);
-            
-            // Reset for next student
+            await fetch(WEB_APP_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: currentStudentId,
+                    name: studentData.name,
+                    group: studentData.group,
+                    action: action
+                })
+            });
+        
+            alert(`Success! Data sent to database.`);
             resetScanner();
         }
 
