@@ -1,89 +1,215 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CLSU CAO Attendance Scanner</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/html5-qrcode"></script>
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <style>
-        :root { --clsu-green: #006633; }
-        .bg-clsu-green { background-color: var(--clsu-green); }
-    </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CAO QR Attendance Scanner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --accent: #e63946;
+    --text: #f1f1f1;
+    --muted: #9aa0a6;
+    --ok: #2ecc71;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  h1 {
+    font-size: 1.3rem;
+    margin: 0 0 4px;
+  }
+  p.sub {
+    color: var(--muted);
+    margin: 0 0 20px;
+    font-size: 0.9rem;
+  }
+  #reader {
+    width: 100%;
+    max-width: 380px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #2a2e37;
+  }
+  #manual-entry {
+    margin-top: 16px;
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    max-width: 380px;
+  }
+  #manual-id {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #333;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 1rem;
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  #card {
+    margin-top: 20px;
+    width: 100%;
+    max-width: 380px;
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 20px;
+    display: none;
+  }
+  #card.show { display: block; }
+  #card h2 { margin: 0 0 4px; font-size: 1.2rem; }
+  #card .group { color: var(--muted); margin-bottom: 16px; }
+  .action-row { display: flex; gap: 10px; }
+  .action-row button { flex: 1; }
+  #time-in { background: #2ecc71; }
+  #time-out { background: var(--accent); }
+  #status {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    min-height: 20px;
+    text-align: center;
+  }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--accent); }
+</style>
 </head>
-<body class="min-h-screen bg-gray-100 flex flex-col items-center p-4">
-    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-4">
-        <header class="bg-clsu-green text-white p-4 rounded-xl mb-4 text-center font-bold text-lg">CAO Attendance Scanner</header>
-        
-        <div id="scanner-container">
-            <div id="reader" class="w-full border-2 border-green-800 rounded-lg"></div>
-        </div>
+<body>
+  <h1>🎫 CAO QR Attendance Scanner</h1>
+  <p class="sub">Point your camera at your Student ID QR code</p>
 
-        <div id="verification-card" class="hidden flex-col items-center">
-            <img id="student-photo" src="https://placehold.co/150x150" class="w-24 h-24 rounded-full mb-3 border-4 border-gray-200">
-            <h3 id="student-name" class="font-bold text-lg">Loading...</h3>
-            <p id="student-id" class="text-green-800 font-mono"></p>
-            <div class="flex gap-2 w-full mt-4">
-                <button onclick="logAttendance('IN')" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold">Time IN</button>
-                <button onclick="logAttendance('OUT')" class="flex-1 bg-red-600 text-white py-2 rounded-lg font-bold">Time OUT</button>
-            </div>
-            <button onclick="resetScanner()" class="mt-4 text-sm text-gray-500">Cancel</button>
-        </div>
-        <div id="status" class="mt-4 text-center font-bold"></div>
+  <div id="reader"></div>
+
+  <div id="manual-entry">
+    <input id="manual-id" placeholder="Or type Student ID (e.g. 23-2548)" />
+    <button id="manual-btn">Go</button>
+  </div>
+
+  <div id="card">
+    <h2 id="stu-name">—</h2>
+    <div class="group" id="stu-group">—</div>
+    <div class="action-row">
+      <button id="time-in">Time IN</button>
+      <button id="time-out">Time OUT</button>
     </div>
+  </div>
 
-    <script>
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbznNwXNO4b4hTp5XPcM07nCBGjkLgP3f-h3erVDQt-XiHTWLVH4qMneeG5-s6QKUIny/exec";
-        let html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 }, false);
-        
-        async function onScanSuccess(decodedText) {
-            html5QrcodeScanner.pause();
-            document.getElementById('status').innerText = "Fetching user...";
-            
-            try {
-                const response = await fetch(`${WEB_APP_URL}?id=${decodedText.trim()}`);
-                const student = await response.json();
-                
-                if (student.error) throw new Error("Student not found");
-                
-                document.getElementById('student-name').innerText = student.name;
-                document.getElementById('student-id').innerText = `ID: ${student.id}`;
-                document.getElementById('student-photo').src = student.photo || "https://placehold.co/150x150";
-                
-                document.getElementById('scanner-container').classList.add('hidden');
-                document.getElementById('verification-card').classList.remove('hidden');
-                document.getElementById('verification-card').classList.add('flex');
-                document.getElementById('status').innerText = "";
-            } catch (err) {
-                alert("Student not found in Master Directory.");
-                resetScanner();
-            }
-        }
+  <div id="status"></div>
 
-        async function logAttendance(action) {
-            const id = document.getElementById('student-id').innerText.replace("ID: ", "");
-            const name = document.getElementById('student-name').innerText;
-            
-            document.getElementById('status').innerText = "Logging...";
-            await fetch(WEB_APP_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                body: JSON.stringify({ id, name, action })
-            });
-            alert("Attendance Logged!");
-            resetScanner();
-        }
+<script>
+  // === CONFIGURE THIS ===
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxRGyI9NNg0B-r5qAfeArlCr6rejnFwwgUO133XUa3k3wKYnDTZ6YmGSqDq-i9tVPGo/exec';
 
-        function resetScanner() {
-            document.getElementById('scanner-container').classList.remove('hidden');
-            document.getElementById('verification-card').classList.add('hidden');
-            document.getElementById('verification-card').classList.remove('flex');
-            document.getElementById('status').innerText = "";
-            html5QrcodeScanner.resume();
-        }
+  const card = document.getElementById('card');
+  const stuName = document.getElementById('stu-name');
+  const stuGroup = document.getElementById('stu-group');
+  const statusEl = document.getElementById('status');
+  let currentId = null;
+  let busy = false;
 
-        html5QrcodeScanner.render(onScanSuccess, (err) => {});
-    </script>
+  function setStatus(msg, type) {
+    statusEl.textContent = msg;
+    statusEl.className = type || '';
+  }
+
+  async function lookupStudent(id) {
+    if (busy) return;
+    busy = true;
+    setStatus('Looking up ' + id + '…', '');
+    try {
+      const res = await fetch(`${API_URL}?id=${encodeURIComponent(id)}`);
+      const data = await res.json();
+      if (!data.found) {
+        card.classList.remove('show');
+        setStatus('Student ID not found.', 'err');
+      } else {
+        currentId = data.id;
+        stuName.textContent = data.fullName;
+        stuGroup.textContent = `${data.group}${data.subcat ? ' · ' + data.subcat : ''}`;
+        card.classList.add('show');
+        setStatus('Confirm below ⬇️', '');
+      }
+    } catch (err) {
+      setStatus('Network error — check API_URL / connection.', 'err');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function logAction(action) {
+    if (!currentId || busy) return;
+    busy = true;
+    setStatus('Logging ' + action + '…', '');
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ id: currentId, action })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatus(`✅ ${data.fullName} — ${action}${data.duration ? ' · ' + data.duration + ' hrs' : ''}`, 'ok');
+        card.classList.remove('show');
+        currentId = null;
+      } else {
+        setStatus(data.error || 'Failed to log.', 'err');
+      }
+    } catch (err) {
+      setStatus('Network error while logging.', 'err');
+    } finally {
+      busy = false;
+    }
+  }
+
+  document.getElementById('time-in').addEventListener('click', () => logAction('Time IN'));
+  document.getElementById('time-out').addEventListener('click', () => logAction('Time OUT'));
+
+  document.getElementById('manual-btn').addEventListener('click', () => {
+    const val = document.getElementById('manual-id').value.trim();
+    if (val) lookupStudent(val);
+  });
+  document.getElementById('manual-id').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('manual-btn').click();
+  });
+
+  // --- QR scanning ---
+  let lastScan = 0;
+  function onScanSuccess(decodedText) {
+    const now = Date.now();
+    if (now - lastScan < 3000) return; // debounce repeated frames
+    lastScan = now;
+    lookupStudent(decodedText.trim());
+  }
+
+  const qr = new Html5Qrcode('reader');
+  Html5Qrcode.getCameras().then(cameras => {
+    if (cameras && cameras.length) {
+      const camId = cameras.find(c => /back|rear|environment/i.test(c.label))?.id || cameras[0].id;
+      qr.start(camId, { fps: 10, qrbox: 250 }, onScanSuccess).catch(() => {
+        setStatus('Camera failed to start — use manual entry above.', 'err');
+      });
+    } else {
+      setStatus('No camera found — use manual entry above.', 'err');
+    }
+  }).catch(() => setStatus('Camera permission needed — use manual entry above.', 'err'));
+</script>
 </body>
 </html>
