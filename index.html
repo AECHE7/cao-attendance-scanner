@@ -3,117 +3,279 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>CAO QR Attendance Scanner</title>
+<title>CAO Attendance — Stage Door</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0f1115;
-    --panel: #171a21;
-    --accent: #e63946;
-    --text: #f1f1f1;
-    --muted: #9aa0a6;
-    --ok: #2ecc71;
+    --stage: #14161c;
+    --panel: #1d2029;
+    --panel-edge: #2a2e3a;
+    --paper: #efe6d3;
+    --paper-shadow: #cfc4a8;
+    --ink: #1d2029;
+    --ink-soft: #5c5647;
+    --gold: #e8b04b;
+    --teal: #3ea8a0;
+    --coral: #e2584a;
+    --text: #eef0f4;
+    --muted: #8b8f9c;
   }
+
   * { box-sizing: border-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+
   body {
     margin: 0;
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    background: var(--bg);
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 700px 500px at 50% -10%, rgba(232,176,75,0.14), transparent 60%),
+      var(--stage);
     color: var(--text);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-height: 100vh;
-    padding: 24px 16px;
+    padding: 40px 18px 60px;
   }
+
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 0 0 6px;
+  }
+
   h1 {
-    font-size: 1.3rem;
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.9rem;
     margin: 0 0 4px;
+    letter-spacing: -0.01em;
   }
+
   p.sub {
     color: var(--muted);
-    margin: 0 0 20px;
-    font-size: 0.9rem;
+    margin: 0 0 28px;
+    font-size: 0.92rem;
+    text-align: center;
+    max-width: 320px;
   }
-  #reader {
+
+  /* --- Viewfinder, lit like a spotlight --- */
+  .stage-light {
+    position: relative;
     width: 100%;
-    max-width: 380px;
-    border-radius: 12px;
-    overflow: hidden;
-    border: 2px solid #2a2e37;
+    max-width: 320px;
   }
-  #manual-entry {
-    margin-top: 16px;
+
+  .stage-light::before {
+    content: '';
+    position: absolute;
+    inset: -30px;
+    background: radial-gradient(circle, rgba(232,176,75,0.16), transparent 70%);
+    border-radius: 50%;
+    filter: blur(4px);
+    z-index: 0;
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 0.7; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.04); }
+  }
+
+  #reader {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--panel-edge);
+    background: var(--panel);
+  }
+
+  #reader video { border-radius: 16px; }
+
+  .manual-row {
+    margin-top: 18px;
     display: flex;
     gap: 8px;
     width: 100%;
-    max-width: 380px;
+    max-width: 320px;
   }
+
   #manual-id {
     flex: 1;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid #333;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-edge);
     background: var(--panel);
     color: var(--text);
-    font-size: 1rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.95rem;
   }
+  #manual-id:focus-visible, button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  #manual-id::placeholder { color: var(--muted); }
+
   button {
-    background: var(--accent);
-    color: white;
     border: none;
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-size: 1rem;
+    border-radius: 10px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 500;
     cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease;
   }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  #manual-btn {
+    padding: 0 20px;
+    background: var(--gold);
+    color: #1a1508;
+    font-weight: 600;
+  }
+
+  /* --- Backstage pass card --- */
   #card {
-    margin-top: 20px;
+    margin-top: 26px;
     width: 100%;
-    max-width: 380px;
-    background: var(--panel);
-    border-radius: 14px;
-    padding: 20px;
-    display: none;
+    max-width: 320px;
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+    pointer-events: none;
+    transition: opacity 0.32s ease, transform 0.32s ease;
   }
-  #card.show { display: block; }
-  #card h2 { margin: 0 0 4px; font-size: 1.2rem; }
-  #card .group { color: var(--muted); margin-bottom: 16px; }
+  #card.show { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+
+  .pass {
+    position: relative;
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 4px;
+    padding: 22px 20px 20px;
+    box-shadow: 0 18px 40px -12px rgba(0,0,0,0.55);
+  }
+
+  /* perforated edge along the top */
+  .pass::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    border-top: 2px dashed var(--paper-shadow);
+  }
+
+  /* punch hole */
+  .pass::after {
+    content: '';
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--stage);
+    box-shadow: inset 0 0 0 1px var(--panel-edge);
+  }
+
+  .pass-eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin: 6px 0 6px;
+  }
+
+  .pass-name {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.55rem;
+    line-height: 1.15;
+    margin: 0 0 2px;
+  }
+
+  .pass-id {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+    margin-bottom: 18px;
+  }
+
   .action-row { display: flex; gap: 10px; }
-  .action-row button { flex: 1; }
-  #time-in { background: #2ecc71; }
-  #time-out { background: var(--accent); }
-  #status {
-    margin-top: 8px;
-    font-size: 0.9rem;
-    min-height: 20px;
-    text-align: center;
+  .action-row button {
+    flex: 1;
+    padding: 12px 0;
+    font-size: 0.95rem;
+    color: #fff;
   }
-  #status.ok { color: var(--ok); }
-  #status.err { color: var(--accent); }
+  #time-in { background: var(--teal); }
+  #time-out { background: var(--coral); }
+
+  #status {
+    margin-top: 16px;
+    min-height: 20px;
+    font-size: 0.88rem;
+    text-align: center;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  #status.ok { color: var(--teal); }
+  #status.err { color: var(--coral); }
+  #status.pending { color: var(--muted); }
+
+  footer {
+    margin-top: 40px;
+    color: var(--muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+  }
 </style>
 </head>
 <body>
-  <h1>🎫 CAO QR Attendance Scanner</h1>
-  <p class="sub">Point your camera at your Student ID QR code</p>
+  <div class="eyebrow">CLSU · Cultural Affairs Office</div>
+  <h1>Stage Door Check-In</h1>
+  <p class="sub">Scan your Student ID QR code to time in or out</p>
 
-  <div id="reader"></div>
+  <div class="stage-light">
+    <div id="reader"></div>
+  </div>
 
-  <div id="manual-entry">
-    <input id="manual-id" placeholder="Or type Student ID (e.g. 23-2548)" />
+  <div class="manual-row">
+    <input id="manual-id" placeholder="or type ID · 23-2548" inputmode="text" />
     <button id="manual-btn">Go</button>
   </div>
 
   <div id="card">
-    <h2 id="stu-name">—</h2>
-    <div class="group" id="stu-group">—</div>
-    <div class="action-row">
-      <button id="time-in">Time IN</button>
-      <button id="time-out">Time OUT</button>
+    <div class="pass">
+      <div class="pass-eyebrow" id="stu-group">—</div>
+      <div class="pass-name" id="stu-name">—</div>
+      <div class="pass-id" id="stu-id">—</div>
+      <div class="action-row">
+        <button id="time-in">Time IN</button>
+        <button id="time-out">Time OUT</button>
+      </div>
     </div>
   </div>
 
   <div id="status"></div>
+
+  <footer>Maestro Singers · Rondalla · Dance Troupe</footer>
 
 <script>
   // === CONFIGURE THIS ===
@@ -122,7 +284,10 @@
   const card = document.getElementById('card');
   const stuName = document.getElementById('stu-name');
   const stuGroup = document.getElementById('stu-group');
+  const stuId = document.getElementById('stu-id');
   const statusEl = document.getElementById('status');
+  const btnIn = document.getElementById('time-in');
+  const btnOut = document.getElementById('time-out');
   let currentId = null;
   let busy = false;
 
@@ -131,34 +296,42 @@
     statusEl.className = type || '';
   }
 
+  function setBusy(v) {
+    busy = v;
+    btnIn.disabled = v;
+    btnOut.disabled = v;
+    document.getElementById('manual-btn').disabled = v;
+  }
+
   async function lookupStudent(id) {
     if (busy) return;
-    busy = true;
-    setStatus('Looking up ' + id + '…', '');
+    setBusy(true);
+    setStatus('Checking pass for ' + id + '…', 'pending');
     try {
       const res = await fetch(`${API_URL}?id=${encodeURIComponent(id)}`);
       const data = await res.json();
       if (!data.found) {
         card.classList.remove('show');
-        setStatus('Student ID not found.', 'err');
+        setStatus('ID not recognized — try again or check the number.', 'err');
       } else {
         currentId = data.id;
         stuName.textContent = data.fullName;
         stuGroup.textContent = `${data.group}${data.subcat ? ' · ' + data.subcat : ''}`;
+        stuId.textContent = 'ID ' + data.id;
         card.classList.add('show');
-        setStatus('Confirm below ⬇️', '');
+        setStatus('Confirmed. Choose Time IN or Time OUT.', '');
       }
     } catch (err) {
-      setStatus('Network error — check API_URL / connection.', 'err');
+      setStatus('Connection issue — check your network and try again.', 'err');
     } finally {
-      busy = false;
+      setBusy(false);
     }
   }
 
   async function logAction(action) {
     if (!currentId || busy) return;
-    busy = true;
-    setStatus('Logging ' + action + '…', '');
+    setBusy(true);
+    setStatus('Stamping ' + action + '…', 'pending');
     try {
       const res = await fetch(API_URL, {
         method: 'POST',
@@ -166,21 +339,22 @@
       });
       const data = await res.json();
       if (data.success) {
-        setStatus(`✅ ${data.fullName} — ${action}${data.duration ? ' · ' + data.duration + ' hrs' : ''}`, 'ok');
+        setStatus(`Stamped — ${data.fullName} · ${action}${data.duration ? ' · ' + data.duration + ' hrs' : ''}`, 'ok');
         card.classList.remove('show');
         currentId = null;
+        document.getElementById('manual-id').value = '';
       } else {
-        setStatus(data.error || 'Failed to log.', 'err');
+        setStatus(data.error || 'Could not log the scan.', 'err');
       }
     } catch (err) {
-      setStatus('Network error while logging.', 'err');
+      setStatus('Connection issue while logging.', 'err');
     } finally {
-      busy = false;
+      setBusy(false);
     }
   }
 
-  document.getElementById('time-in').addEventListener('click', () => logAction('Time IN'));
-  document.getElementById('time-out').addEventListener('click', () => logAction('Time OUT'));
+  btnIn.addEventListener('click', () => logAction('Time IN'));
+  btnOut.addEventListener('click', () => logAction('Time OUT'));
 
   document.getElementById('manual-btn').addEventListener('click', () => {
     const val = document.getElementById('manual-id').value.trim();
@@ -194,7 +368,7 @@
   let lastScan = 0;
   function onScanSuccess(decodedText) {
     const now = Date.now();
-    if (now - lastScan < 3000) return; // debounce repeated frames
+    if (now - lastScan < 3000) return;
     lastScan = now;
     lookupStudent(decodedText.trim());
   }
@@ -203,8 +377,8 @@
   Html5Qrcode.getCameras().then(cameras => {
     if (cameras && cameras.length) {
       const camId = cameras.find(c => /back|rear|environment/i.test(c.label))?.id || cameras[0].id;
-      qr.start(camId, { fps: 10, qrbox: 250 }, onScanSuccess).catch(() => {
-        setStatus('Camera failed to start — use manual entry above.', 'err');
+      qr.start(camId, { fps: 10, qrbox: 230 }, onScanSuccess).catch(() => {
+        setStatus('Camera unavailable — use manual entry above.', 'err');
       });
     } else {
       setStatus('No camera found — use manual entry above.', 'err');
