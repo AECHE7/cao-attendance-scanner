@@ -105,6 +105,7 @@ body { font-family:'Inter',sans-serif; }
           <p id="student-id" class="text-xs font-mono font-bold text-clsu-gold mt-0.5">ID: ----</p>
           <p id="student-group" class="text-[11px] font-semibold text-slate-300 mt-0.5 truncate">Group</p>
           <p id="student-last" class="text-[10px] text-slate-500 mt-1"></p>
+          <div id="event-chip" class="hidden mt-2"></div>
         </div>
       </div>
 
@@ -302,6 +303,15 @@ function showVerificationCard(student){
   document.getElementById('student-last').innerText = student.lastAction
     ? "Last today: " + student.lastAction + (student.sessionsToday ? " · " + student.sessionsToday + " session(s) done" : "")
     : "First scan today";
+
+  const chip = document.getElementById('event-chip');
+  if (student.event){
+    chip.innerHTML = `<i class="ph-fill ph-calendar-check"></i> ${student.event.type}${student.event.title ? ' · ' + student.event.title : ''}`;
+    chip.className = "mt-2 inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-clsu-green/20 border border-clsu-green/40 text-emerald-300";
+  } else {
+    chip.innerHTML = `<i class="ph-fill ph-warning"></i> No scheduled event — logs as Uncategorized`;
+    chip.className = "mt-2 inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300";
+  }
 
   renderChosenAction();
   hideStatus();
