@@ -1,310 +1,315 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-100">
+<html lang="en" class="h-full w-full overflow-hidden bg-slate-950">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CLSU CAO Attendance Scanner</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>CLSU CAO Attendance Scanner - Edge-to-Edge Kiosk</title>
+    
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- HTML5 QR Code Engine -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <!-- Phosphor Icons -->
     <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
-    <!-- Inter Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        clsu: {
+                            green: '#006633',
+                            darkgreen: '#004d26',
+                            gold: '#FFC000',
+                            goldhover: '#e0a800'
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'scan-laser': 'scan 2.2s ease-in-out infinite alternate',
+                    },
+                    keyframes: {
+                        scan: {
+                            '0%': { top: '5%', opacity: '0.3' },
+                            '50%': { opacity: '1' },
+                            '100%': { top: '92%', opacity: '0.3' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
 
     <style>
-        :root {
-            --clsu-green: #006633;
-            --clsu-green-dark: #004d26;
-            --clsu-gold: #FFC000;
-        }
-        body {
-            font-family: 'Inter', sans-serif;
+        /* Force full viewport reset without scrollbars */
+        html, body {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
         }
-        .bg-clsu-green { background-color: var(--clsu-green); }
-        .bg-clsu-green-dark { background-color: var(--clsu-green-dark); }
-        .text-clsu-green { color: var(--clsu-green); }
-        .border-clsu-green { border-color: var(--clsu-green); }
-        .bg-clsu-gold { background-color: var(--clsu-gold); }
-        
-        /* Laser scanning line animation */
-        @keyframes scanline {
-            0% { top: 10%; opacity: 0.8; }
-            50% { top: 85%; opacity: 1; }
-            100% { top: 10%; opacity: 0.8; }
-        }
-        .scan-laser {
-            position: absolute;
-            left: 5%;
-            right: 5%;
-            height: 3px;
-            background: linear-gradient(90deg, transparent, #FFC000, #34d399, #FFC000, transparent);
-            box-shadow: 0 0 12px #34d399, 0 0 6px #FFC000;
-            animation: scanline 2.2s ease-in-out infinite;
-            border-radius: 999px;
-            z-index: 15;
+
+        /* Ensure HTML5 QR video covers full container dimensions */
+        #reader {
+            width: 100% !important;
+            height: 100% !important;
+            border: none !important;
+            background: #020617 !important;
+            position: relative;
         }
 
-        /* Pulse glow for target overlay */
-        @keyframes reticle-pulse {
-            0%, 100% { border-color: rgba(255, 192, 0, 0.9); box-shadow: 0 0 15px rgba(255, 192, 0, 0.3); }
-            50% { border-color: rgba(52, 211, 153, 0.9); box-shadow: 0 0 25px rgba(52, 211, 153, 0.5); }
-        }
-        .scan-target-box {
-            animation: reticle-pulse 2s infinite;
+        #reader video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            border-radius: 0 !important;
         }
 
-        /* Custom scrollbar */
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        /* Hide QR code library default UI elements */
+        #reader__dashboard_section, 
+        #reader__status_span,
+        #reader img {
+            display: none !important;
+        }
+
+        /* Custom Scrollbar for activity logs */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #0284c7;
+            border-radius: 9999px;
+        }
     </style>
 </head>
+<body class="h-full w-full bg-slate-950 text-slate-100 flex flex-col antialiased select-none overflow-hidden">
 
-<body class="h-full flex flex-col justify-between max-w-md mx-auto bg-slate-50 text-slate-800 shadow-2xl relative overflow-x-hidden">
-
-    <header class="bg-clsu-green text-white p-4 shadow-lg sticky top-0 z-30">
-        <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center border border-white/20 shadow-inner">
-                    <i class="ph-fill ph-shield-check text-2xl text-amber-300"></i>
-                </div>
-                <div>
-                    <h1 class="font-extrabold text-base tracking-tight leading-tight flex items-center gap-1.5">
-                        CAO Scanner
-                        <span class="text-[10px] bg-amber-400 text-green-950 font-black px-1.5 py-0.5 rounded tracking-wide uppercase">v2.0</span>
-                    </h1>
-                    <p class="text-xs text-green-100/80 font-medium">CLSU Cultural Affairs Office</p>
-                </div>
+    <!-- TOP HEADER BAR - Edge-to-Edge -->
+    <header class="w-full bg-slate-900/90 border-b border-slate-800 backdrop-blur-md px-3 sm:px-6 py-2.5 flex items-center justify-between z-30 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div class="bg-clsu-green p-2 rounded-xl text-clsu-gold shadow-lg shadow-clsu-green/30 border border-emerald-500/30 flex items-center justify-center">
+                <i class="ph-bold ph-qr-code text-xl sm:text-2xl"></i>
             </div>
-            <div class="text-right">
-                <div id="live-clock" class="text-xs font-mono font-bold bg-green-900/60 border border-green-700/50 px-2.5 py-1 rounded-lg text-emerald-300 shadow-inner">
-                    00:00:00
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-black text-sm sm:text-base tracking-wide uppercase text-white flex items-center gap-1.5">
+                        CLSU CAO <span class="text-clsu-gold text-xs px-2 py-0.5 rounded-full bg-clsu-gold/10 border border-clsu-gold/30 font-semibold">SCANNER</span>
+                    </h1>
                 </div>
-                <div class="text-[10px] text-green-200 mt-0.5 font-medium flex items-center justify-end gap-1">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Dynamic Mode
-                </div>
+                <p class="text-[10px] sm:text-xs text-slate-400 font-medium tracking-tight">Cultural Affairs Office • Unified Attendance</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Camera Switch Button -->
+            <button onclick="toggleCameraFacing()" id="flip-cam-btn" title="Flip Camera" 
+                    class="p-2 sm:px-3 sm:py-2 bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700/60 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold shadow-sm">
+                <i class="ph-bold ph-camera-rotate text-lg text-emerald-400"></i>
+                <span class="hidden sm:inline">Flip</span>
+            </button>
+
+            <!-- Manual ID Entry Button -->
+            <button onclick="openManualModal()" title="Manual Entry" 
+                    class="p-2 sm:px-3 sm:py-2 bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700/60 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold shadow-sm">
+                <i class="ph-bold ph-keyboard text-lg text-amber-400"></i>
+                <span class="hidden sm:inline">Manual ID</span>
+            </button>
+
+            <!-- Fullscreen Kiosk Toggle -->
+            <button onclick="toggleFullscreen()" title="Toggle Fullscreen" 
+                    class="p-2 bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700/60 rounded-xl transition flex items-center justify-center text-xs font-semibold">
+                <i id="fullscreen-icon" class="ph-bold ph-arrows-out text-lg text-sky-400"></i>
+            </button>
+
+            <!-- Live Clock -->
+            <div class="hidden md:flex flex-col items-end pl-2 border-l border-slate-800">
+                <span id="clock-time" class="font-mono text-sm font-bold text-slate-100 tracking-wider">00:00:00</span>
+                <span id="clock-date" class="text-[10px] text-slate-400 font-medium">---</span>
             </div>
         </div>
     </header>
 
-    <main class="flex-1 p-4 flex flex-col gap-4 overflow-y-auto">
+    <!-- MAIN WORKSPACE - Fill Entire Screen Height -->
+    <main class="w-full flex-grow flex flex-col md:flex-row overflow-hidden relative">
 
-        <!-- Scanner Viewport Container -->
-        <div id="scanner-view-wrapper" class="bg-white rounded-2xl shadow-md border border-slate-200 p-3 flex flex-col gap-3 relative transition-all">
+        <!-- LEFT PANEL: EDGE-TO-EDGE CAMERA VIEWFINDER -->
+        <section class="w-full md:w-1/2 lg:w-7/12 xl:w-2/3 h-1/2 md:h-full relative bg-slate-950 flex flex-col justify-center items-center overflow-hidden border-b md:border-b-0 md:border-r border-slate-800/80">
             
-            <!-- Camera Toolbar & Flip Control -->
-            <div class="flex items-center justify-between px-1">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
-                        <i class="ph-bold ph-camera"></i>
+            <!-- Video Reader Container -->
+            <div id="reader" class="absolute inset-0 w-full h-full"></div>
+
+            <!-- Target Reticle Overlay -->
+            <div id="reticle-overlay" class="absolute inset-0 pointer-events-none flex items-center justify-center z-10 p-6">
+                <div class="w-64 h-64 sm:w-80 sm:h-80 border-2 border-dashed border-emerald-400/50 rounded-3xl relative flex items-center justify-center shadow-[0_0_50px_rgba(16,185,129,0.15)]">
+                    <!-- Target Corners -->
+                    <div class="absolute -top-1 -left-1 w-8 h-8 border-t-4 border-l-4 border-emerald-400 rounded-tl-2xl"></div>
+                    <div class="absolute -top-1 -right-1 w-8 h-8 border-t-4 border-r-4 border-emerald-400 rounded-tr-2xl"></div>
+                    <div class="absolute -bottom-1 -left-1 w-8 h-8 border-b-4 border-l-4 border-emerald-400 rounded-bl-2xl"></div>
+                    <div class="absolute -bottom-1 -right-1 w-8 h-8 border-b-4 border-r-4 border-emerald-400 rounded-br-2xl"></div>
+
+                    <!-- Scanning Laser Beam Animation -->
+                    <div id="scanner-laser" class="absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_15px_#34d399] animate-scan-laser"></div>
+                    
+                    <span class="text-xs font-semibold text-emerald-300/80 bg-slate-950/80 px-3 py-1 rounded-full border border-emerald-500/20 backdrop-blur-md">
+                        Align CAO QR Code Here
                     </span>
-                    <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Live Viewfinder</span>
-                </div>
-
-                <div class="flex items-center gap-1.5">
-                    <!-- Front / Back Camera Quick Toggle -->
-                    <button id="camera-toggle-btn" onclick="toggleCameraFacing()" 
-                            title="Flip Front/Back Camera"
-                            class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 active:scale-95 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 transition">
-                        <i class="ph-bold ph-arrows-clockwise text-emerald-700 text-sm"></i>
-                        <span id="camera-facing-label">Back Cam</span>
-                    </button>
-
-                    <!-- Manual ID Entry Button -->
-                    <button onclick="openManualInputModal()" 
-                            title="Type Student ID manually"
-                            class="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 active:scale-95 border border-slate-300 transition">
-                        <i class="ph-bold ph-keyboard text-sm"></i>
-                    </button>
                 </div>
             </div>
 
-            <!-- Video Render Box -->
-            <div class="relative w-full aspect-square bg-slate-900 rounded-xl overflow-hidden shadow-inner flex items-center justify-center border-2 border-slate-200">
-                
-                <!-- Raw HTML5 QR Canvas Target -->
-                <div id="reader-canvas" class="w-full h-full object-cover"></div>
-
-                <!-- Custom Overlay Scanning Target Reticle -->
-                <div id="scanner-reticle" class="absolute inset-0 pointer-events-none flex items-center justify-center">
-                    <div class="w-56 h-56 border-2 rounded-2xl relative scan-target-box">
-                        <div class="scan-laser"></div>
-                        <!-- Corner Markers -->
-                        <div class="absolute -top-1 -left-1 w-5 h-5 border-t-4 border-l-4 border-emerald-400 rounded-tl-lg"></div>
-                        <div class="absolute -top-1 -right-1 w-5 h-5 border-t-4 border-r-4 border-emerald-400 rounded-tr-lg"></div>
-                        <div class="absolute -bottom-1 -left-1 w-5 h-5 border-b-4 border-l-4 border-emerald-400 rounded-bl-lg"></div>
-                        <div class="absolute -bottom-1 -right-1 w-5 h-5 border-b-4 border-r-4 border-emerald-400 rounded-br-lg"></div>
-                    </div>
+            <!-- Camera Controller Float Panel -->
+            <div class="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 px-3 py-2 bg-slate-900/80 backdrop-blur-md rounded-xl border border-slate-800">
+                <div class="flex items-center gap-2 text-xs text-slate-300">
+                    <span id="camera-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="camera-status-text" class="font-medium truncate max-w-[150px] sm:max-w-[220px]">Initialising Camera...</span>
                 </div>
-
-                <!-- Camera Select Dropdown (Discovered Devices) -->
-                <div class="absolute bottom-2 left-2 right-2 bg-slate-900/80 backdrop-blur-md px-2 py-1.5 rounded-lg border border-white/10 flex items-center gap-2">
-                    <i class="ph-bold ph-video-camera text-slate-300 text-xs"></i>
-                    <select id="camera-select" onchange="onCameraSelectChange(this.value)" class="bg-transparent text-white text-[11px] font-medium w-full focus:outline-none cursor-pointer">
-                        <option class="text-slate-900" value="">Detecting cameras...</option>
+                <div class="flex items-center gap-2">
+                    <!-- Hardware Selector -->
+                    <select id="camera-select" onchange="switchCameraDevice(this.value)" 
+                            class="bg-slate-950 text-slate-300 text-xs px-2.5 py-1.5 rounded-lg border border-slate-700/80 focus:outline-none focus:border-emerald-500 max-w-[140px] sm:max-w-[180px] truncate">
+                        <option value="">Detecting Cameras...</option>
                     </select>
                 </div>
             </div>
+        </section>
 
-            <!-- Helper Instruction -->
-            <p class="text-[11px] text-slate-500 text-center font-medium">Align the student's CAO QR code inside the frame to verify.</p>
-        </div>
-
-        <!-- Verification Card (Appears on Scan Success) -->
-        <div id="verification-card" class="hidden flex-col items-center bg-white border-2 border-clsu-green rounded-2xl p-5 shadow-xl transition-all relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <!-- RIGHT PANEL: VERIFICATION CARD & SESSION ACTIVITY FEED -->
+        <section class="w-full md:w-1/2 lg:w-5/12 xl:w-1/3 h-1/2 md:h-full bg-slate-900/90 flex flex-col justify-between overflow-hidden relative z-20">
             
-            <div class="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-emerald-600 via-amber-400 to-emerald-600"></div>
+            <!-- Dynamic Status Banner -->
+            <div id="status-banner" class="hidden w-full px-4 py-2.5 text-center text-xs font-bold border-b transition-all"></div>
 
-            <span class="text-[11px] font-extrabold tracking-widest text-slate-400 uppercase mb-3 flex items-center gap-1.5">
-                <i class="ph-bold ph-user-check text-emerald-600 text-sm"></i> Identity Verification
-            </span>
+            <!-- CARD 1: IDLE / WAITING STATE -->
+            <div id="idle-card" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                <div class="w-20 h-20 bg-slate-800/80 border border-slate-700 rounded-3xl flex items-center justify-center mb-4 text-emerald-400 shadow-inner">
+                    <i class="ph-duotone ph-scan text-4xl animate-pulse-slow"></i>
+                </div>
+                <h2 class="text-base font-bold text-slate-200">Ready for Scan</h2>
+                <p class="text-xs text-slate-400 max-w-xs mt-1">Point the camera at an official student QR code to initiate verification.</p>
+            </div>
 
-            <!-- Profile Photo -->
-            <div class="relative mb-3">
-                <img id="student-photo" src="https://placehold.co/150x150/006633/FFFFFF?text=CAO" 
-                     alt="Student Photo" 
-                     class="w-28 h-28 rounded-full border-4 border-slate-100 shadow-md object-cover bg-slate-100">
-                <div id="photo-badge" class="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-white shadow">
-                    <i class="ph-bold ph-check text-xs"></i>
+            <!-- CARD 2: VERIFICATION DISPLAY CARD -->
+            <div id="verification-card" class="hidden flex-1 flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto custom-scrollbar">
+                <div class="w-full bg-slate-950/80 border border-emerald-500/30 rounded-2xl p-4 sm:p-5 flex flex-col items-center shadow-xl relative">
+                    <!-- Badge -->
+                    <span class="absolute top-3 right-3 text-[10px] font-bold uppercase tracking-wider text-clsu-gold bg-clsu-gold/10 border border-clsu-gold/30 px-2 py-0.5 rounded-full">
+                        Verified Identity
+                    </span>
+
+                    <!-- Student Avatar -->
+                    <div class="relative mb-3">
+                        <img id="student-photo" src="https://placehold.co/150x150/006633/FFFFFF?text=ID" alt="Student Photo" 
+                             class="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-slate-800 shadow-xl object-cover">
+                        <div class="absolute bottom-0 right-0 bg-emerald-500 text-slate-950 p-1.5 rounded-full border-2 border-slate-950">
+                            <i class="ph-bold ph-check text-xs"></i>
+                        </div>
+                    </div>
+
+                    <!-- Details -->
+                    <h3 id="student-name" class="text-lg sm:text-xl font-black text-white text-center leading-tight">Student Name</h3>
+                    <p id="student-id" class="text-emerald-400 font-mono font-bold text-sm my-1">ID: ----</p>
+                    <p id="student-group" class="text-xs text-slate-300 font-medium bg-slate-800/90 px-3 py-1 rounded-lg border border-slate-700/80 text-center mb-4">Umbrella Group</p>
+
+                    <!-- Time IN / Time OUT Action Buttons -->
+                    <div class="grid grid-cols-2 gap-3 w-full">
+                        <button onclick="logAttendance('IN')" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white py-3 rounded-xl font-bold text-xs sm:text-sm shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 transition">
+                            <i class="ph-bold ph-sign-in text-lg"></i> TIME IN
+                        </button>
+                        <button onclick="logAttendance('OUT')" class="w-full bg-rose-600 hover:bg-rose-500 active:scale-95 text-white py-3 rounded-xl font-bold text-xs sm:text-sm shadow-lg shadow-rose-900/40 flex items-center justify-center gap-2 transition">
+                            <i class="ph-bold ph-sign-out text-lg"></i> TIME OUT
+                        </button>
+                    </div>
+
+                    <button onclick="resetScanner()" class="w-full mt-3 text-slate-400 hover:text-slate-200 text-xs py-1 transition">
+                        Cancel (Wrong Person)
+                    </button>
                 </div>
             </div>
 
-            <!-- Student Profile Information -->
-            <h3 id="student-name" class="text-lg font-bold text-slate-900 text-center leading-snug">Fetching Name...</h3>
-            <p id="student-id" class="text-clsu-green font-mono font-extrabold text-sm mt-0.5 mb-1.5">ID: --</p>
-            
-            <span id="student-group" class="bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-3 py-1 rounded-full mb-5 shadow-sm text-center">
-                --
-            </span>
+            <!-- SESSION LOG FEED SECTION -->
+            <div class="h-44 sm:h-52 bg-slate-950/90 border-t border-slate-800 p-3 sm:p-4 flex flex-col">
+                <div class="flex items-center justify-between mb-2 shrink-0">
+                    <div class="flex items-center gap-2">
+                        <i class="ph-bold ph-clock-counter-clockwise text-sky-400 text-sm"></i>
+                        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Session Activity</h3>
+                    </div>
+                    <div class="flex items-center gap-2 text-[10px] font-mono text-slate-400">
+                        <span class="text-emerald-400 font-bold" id="counter-in">IN: 0</span>
+                        <span>•</span>
+                        <span class="text-rose-400 font-bold" id="counter-out">OUT: 0</span>
+                    </div>
+                </div>
 
-            <!-- Attendance Logging Action Buttons -->
-            <div class="grid grid-cols-2 gap-3 w-full">
-                <button id="btn-time-in" onclick="logAttendance('IN')" 
-                        class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white py-3 px-4 rounded-xl font-bold flex items-center justify-center gap-2 shadow-md transition text-sm">
-                    <i class="ph-bold ph-sign-in text-lg"></i> Time IN
-                </button>
-                <button id="btn-time-out" onclick="logAttendance('OUT')" 
-                        class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white py-3 px-4 rounded-xl font-bold flex items-center justify-center gap-2 shadow-md transition text-sm">
-                    <i class="ph-bold ph-sign-out text-lg"></i> Time OUT
-                </button>
-            </div>
-
-            <!-- Cancel Button -->
-            <button onclick="resetScanner()" class="w-full mt-3 text-slate-500 hover:text-slate-800 text-xs font-semibold py-2 transition flex items-center justify-center gap-1">
-                <i class="ph-bold ph-x-circle"></i> Cancel & Resume Scanning
-            </button>
-        </div>
-
-        <!-- Toast / Status Alert Box -->
-        <div id="status-toast" class="hidden p-3.5 rounded-xl text-xs font-bold shadow-md border flex items-center justify-between transition-all">
-            <div class="flex items-center gap-2">
-                <i id="status-icon" class="ph-bold ph-info text-lg"></i>
-                <span id="status-text">Status message</span>
-            </div>
-            <button onclick="hideStatusToast()" class="text-slate-400 hover:text-slate-600">
-                <i class="ph-bold ph-x"></i>
-            </button>
-        </div>
-
-        <!-- Session Attendance Feed -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col gap-2">
-            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <i class="ph-bold ph-list-checks text-emerald-700 text-sm"></i> Today's Session Logs
-                </h3>
-                <span id="log-count-badge" class="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">
-                    0 logs
-                </span>
-            </div>
-
-            <div id="logs-container" class="h-44 overflow-y-auto space-y-2 pr-1">
-                <div class="h-full flex flex-col items-center justify-center text-slate-400 text-center">
-                    <i class="ph-duotone ph-qr-code text-3xl mb-1 text-slate-300"></i>
-                    <p class="text-xs font-medium">No attendance logs in this session yet.</p>
+                <!-- Logs List Container -->
+                <div id="logs-container" class="flex-grow overflow-y-auto custom-scrollbar space-y-2 pr-1">
+                    <p id="empty-logs-msg" class="text-xs text-center text-slate-500 mt-8 italic">No scans logged in this session yet.</p>
                 </div>
             </div>
-        </div>
-
+        </section>
     </main>
 
-    <!-- Manual Input Modal -->
-    <div id="manual-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl p-5 w-full max-w-xs shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150">
-            <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2 mb-2">
-                <i class="ph-bold ph-keyboard text-emerald-600"></i> Manual ID Verification
-            </h3>
-            <p class="text-xs text-slate-500 mb-3">Enter the student's ID number if their physical QR code is unreadable.</p>
+    <!-- MANUAL ID LOOKUP MODAL DIALOG -->
+    <div id="manual-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2 text-amber-400">
+                    <i class="ph-bold ph-keyboard text-xl"></i>
+                    <h3 class="font-bold text-sm text-slate-100">Manual Student ID Lookup</h3>
+                </div>
+                <button onclick="closeManualModal()" class="text-slate-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
             
-            <input type="text" id="manual-id-input" placeholder="e.g. 24-2094" 
-                   class="w-full bg-slate-50 border-2 border-slate-200 focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm font-mono font-bold text-slate-800 mb-4">
+            <p class="text-xs text-slate-400 mb-3">Type the student ID manually (e.g. <span class="font-mono text-emerald-400">24-2094</span> or <span class="font-mono text-emerald-400">23-2548</span>):</p>
+            
+            <input type="text" id="manual-id-input" placeholder="e.g. 23-2548" 
+                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-emerald-400 uppercase tracking-wider focus:outline-none focus:border-emerald-500 mb-4"
+                   onkeydown="if(event.key === 'Enter') submitManualId()">
 
             <div class="flex gap-2">
-                <button onclick="closeManualInputModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs">
-                    Cancel
-                </button>
-                <button onclick="submitManualInput()" class="flex-1 bg-clsu-green hover:bg-emerald-700 text-white font-bold py-2 rounded-xl text-xs">
-                    Lookup Student
-                </button>
+                <button onclick="closeManualModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-semibold">Cancel</button>
+                <button onclick="submitManualId()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-bold">Search ID</button>
             </div>
         </div>
     </div>
 
     <script>
-        // Google Apps Script Deployment Endpoint
+        // Google Apps Script Web App Deployment Endpoint
         const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbznNwXNO4b4hTp5XPcM07nCBGjkLgP3f-h3erVDQt-XiHTWLVH4qMneeG5-s6QKUIny/exec";
 
-        // Application State
+        // Global State
         let html5QrCode = null;
-        let isScanning = false;
         let availableCameras = [];
-        let currentFacingMode = "environment"; // "environment" (Back) or "user" (Front)
-        let selectedCameraId = null;
-        let currentStudentData = null;
+        let currentCameraId = null;
+        let currentFacingMode = "environment"; // "environment" (back) or "user" (front)
+        let activeStudentData = null;
+        let isProcessingScan = false;
         const sessionLogs = [];
+        let countIn = 0;
+        let countOut = 0;
 
         // DOM Elements
-        const scannerWrapper = document.getElementById('scanner-view-wrapper');
+        const idleCard = document.getElementById('idle-card');
         const verificationCard = document.getElementById('verification-card');
         const studentPhoto = document.getElementById('student-photo');
         const studentName = document.getElementById('student-name');
         const studentIdDisplay = document.getElementById('student-id');
         const studentGroup = document.getElementById('student-group');
+        const statusBanner = document.getElementById('status-banner');
         const logsContainer = document.getElementById('logs-container');
-        const logCountBadge = document.getElementById('log-count-badge');
-        const clockDisplay = document.getElementById('clock');
-        const statusToast = document.getElementById('status-toast');
-        const statusText = document.getElementById('status-text');
-        const statusIcon = document.getElementById('status-icon');
+        const emptyLogsMsg = document.getElementById('empty-logs-msg');
+        const cameraStatusDot = document.getElementById('camera-status-dot');
+        const cameraStatusText = document.getElementById('camera-status-text');
         const cameraSelect = document.getElementById('camera-select');
-        const cameraFacingLabel = document.getElementById('camera-facing-label');
-        const btnTimeIn = document.getElementById('btn-time-in');
-        const btnTimeOut = document.getElementById('btn-time-out');
 
-        function initApp() {
-            updateClock();
-            setInterval(updateClock, 1000);
-
-            // Initialize Html5Qrcode instance
-            html5QrCode = new Html5Qrcode("reader-canvas");
-
-            // Setup camera detection and scanner start
-            setupCameras();
-        }
-
-        function updateClock() {
-            const now = new Date();
-            const timeString = now.toLocaleTimeString('en-US', { hour12: false });
-            document.getElementById('live-clock').innerText = timeString;
-        }
-
-        // Web Audio API Synthesizer for instant audible feedback
-        function playSound(type) {
+        // Audio Feedback Synth
+        function playAudioTone(type) {
             try {
                 const ctx = new (window.AudioContext || window.webkitAudioContext)();
                 const osc = ctx.createOscillator();
@@ -313,327 +318,301 @@
                 gain.connect(ctx.destination);
 
                 if (type === 'success') {
-                    osc.frequency.setValueAtTime(880, ctx.currentTime); // A5 note
-                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.15);
+                    osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
+                    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.08); // D6
+                    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+                    osc.start(ctx.currentTime);
+                    osc.stop(ctx.currentTime + 0.25);
                 } else if (type === 'error') {
                     osc.frequency.setValueAtTime(300, ctx.currentTime);
-                    gain.gain.setValueAtTime(0.2, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
-                    osc.start();
+                    osc.frequency.setValueAtTime(200, ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+                    osc.start(ctx.currentTime);
                     osc.stop(ctx.currentTime + 0.3);
                 }
-            } catch (e) {
-                console.log("Audio play blocked by browser policy");
-            }
+            } catch(e) { /* Audio Context muted or unallowed */ }
         }
 
-        async function setupCameras() {
-            try {
-                availableCameras = await Html5Qrcode.getCameras();
-                cameraSelect.innerHTML = '';
+        // Initialize App & Clock
+        function initApp() {
+            startClock();
+            initializeScanner();
+        }
 
+        function startClock() {
+            const updateClock = () => {
+                const now = new Date();
+                document.getElementById('clock-time').innerText = now.toLocaleTimeString('en-US', { hour12: false });
+                document.getElementById('clock-date').innerText = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            };
+            updateClock();
+            setInterval(updateClock, 1000);
+        }
+
+        // Camera Engine Setup using Html5Qrcode Core
+        async function initializeScanner() {
+            try {
+                html5QrCode = new Html5Qrcode("reader");
+                availableCameras = await Html5Qrcode.getCameras();
+
+                // Populate Camera Dropdown
+                cameraSelect.innerHTML = '';
                 if (availableCameras && availableCameras.length > 0) {
-                    availableCameras.forEach((cam, index) => {
-                        const option = document.createElement('option');
-                        option.value = cam.id;
-                        option.className = 'text-slate-900';
-                        option.text = cam.label || `Camera ${index + 1}`;
-                        cameraSelect.appendChild(option);
+                    availableCameras.forEach((cam, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = cam.id;
+                        opt.innerText = cam.label || `Camera ${idx + 1}`;
+                        cameraSelect.appendChild(opt);
                     });
 
-                    // Prefer rear camera by default
-                    const rearCam = availableCameras.find(c => c.label.toLowerCase().includes('back') || c.label.toLowerCase().includes('environment'));
-                    if (rearCam) {
-                        selectedCameraId = rearCam.id;
-                        cameraSelect.value = rearCam.id;
-                    } else {
-                        selectedCameraId = availableCameras[0].id;
-                    }
+                    // Start camera
+                    startCameraStream({ facingMode: currentFacingMode });
                 } else {
-                    const option = document.createElement('option');
-                    option.text = "Default System Camera";
-                    cameraSelect.appendChild(option);
+                    // Fallback to facing mode if hardware list is restricted
+                    startCameraStream({ facingMode: currentFacingMode });
                 }
-
-                startScanner();
             } catch (err) {
-                console.warn("Camera enum error:", err);
-                startScanner(); // Fallback to environment facing constraint
+                console.warn("Camera init warning, falling back to facingMode:", err);
+                startCameraStream({ facingMode: "environment" });
             }
         }
 
-        async function startScanner() {
-            if (isScanning) {
-                try {
-                    await html5QrCode.stop();
-                    isScanning = false;
-                } catch (e) {
-                    console.error("Stop scanner error:", e);
-                }
-            }
-
-            const qrConfig = { fps: 15, qrbox: { width: 220, height: 220 } };
-            const cameraConfig = selectedCameraId ? selectedCameraId : { facingMode: currentFacingMode };
-
+        async function startCameraStream(cameraConfig) {
+            updateCameraStatus(true, "Activating camera...");
             try {
+                if (html5QrCode && html5QrCode.isScanning) {
+                    await html5QrCode.stop();
+                }
+
+                const qrConfig = {
+                    fps: 15,
+                    qrbox: (viewfinderWidth, viewfinderHeight) => {
+                        const minDim = Math.min(viewfinderWidth, viewfinderHeight);
+                        return { width: Math.floor(minDim * 0.7), height: Math.floor(minDim * 0.7) };
+                    }
+                };
+
                 await html5QrCode.start(
                     cameraConfig,
                     qrConfig,
-                    onScanSuccess,
-                    onScanError
+                    onQrCodeScanned,
+                    (errorMessage) => { /* ignore minor frame read errors */ }
                 );
-                isScanning = true;
-                hideStatusToast();
+
+                updateCameraStatus(true, "Camera Active");
             } catch (err) {
-                console.error("Failed to start camera:", err);
-                showToast("Camera error. Please allow camera permissions.", "error");
+                console.error("Camera Start Error:", err);
+                updateCameraStatus(false, "Camera Access Blocked");
             }
         }
 
-        // Toggle Front vs Back Camera
-        function toggleCameraFacing() {
+        function updateCameraStatus(active, msg) {
+            cameraStatusText.innerText = msg;
+            if (active) {
+                cameraStatusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse";
+            } else {
+                cameraStatusDot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+            }
+        }
+
+        async function toggleCameraFacing() {
             currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
-            selectedCameraId = null; // Clear specific ID to let facingMode constraint take effect
-            cameraFacingLabel.innerText = (currentFacingMode === "environment") ? "Back Cam" : "Front Cam";
-            
-            showToast(`Switched to ${cameraFacingLabel.innerText}`, "info");
-            startScanner();
+            await startCameraStream({ facingMode: currentFacingMode });
         }
 
-        // Camera Dropdown Selector Change
-        function onCameraSelectChange(cameraId) {
-            if (!cameraId) return;
-            selectedCameraId = cameraId;
-            startScanner();
+        async function switchCameraDevice(deviceId) {
+            if (!deviceId) return;
+            currentCameraId = deviceId;
+            await startCameraStream(deviceId);
         }
 
-        async function onScanSuccess(decodedText) {
-            if (!isScanning) return;
-            
-            // Pause scanner
-            try {
-                await html5QrCode.pause();
-            } catch (e) {}
+        // Handle Successful QR Code Read
+        async function onQrCodeScanned(decodedText) {
+            if (isProcessingScan) return;
+            isProcessingScan = true;
 
-            playSound('success');
             const scannedId = decodedText.trim();
-            
-            showToast(`Looking up Student ID: ${scannedId}...`, "info");
-            
-            await lookupStudent(scannedId);
+            await processStudentLookup(scannedId);
         }
 
-        function onScanError(errorMessage) {
-            // Silence routine frame scan failures
-        }
+        // Query Student Database dynamically from Google Sheet
+        async function processStudentLookup(studentId) {
+            showStatusBanner("Looking up Student ID in Master Directory...", "bg-sky-500/10 text-sky-400 border-sky-500/30");
 
-        // Fetch student record dynamically from Google Sheet backend
-        async function lookupStudent(studentId) {
             try {
                 const response = await fetch(`${WEB_APP_URL}?id=${encodeURIComponent(studentId)}`);
-                const student = await response.json();
+                const studentData = await response.json();
 
-                if (student.error || !student.id) {
-                    playSound('error');
-                    showToast(`Student ID "${studentId}" not found in Master Directory.`, "error");
+                if (studentData.error || !studentData.id) {
+                    playAudioTone('error');
+                    showStatusBanner(`Unregistered ID (${studentId}). Not in Master Directory.`, "bg-rose-500/10 text-rose-400 border-rose-500/30");
                     setTimeout(() => {
-                        resetScanner();
-                    }, 2500);
+                        hideStatusBanner();
+                        isProcessingScan = false;
+                    }, 3000);
                     return;
                 }
 
-                // Render Student Card
-                showVerificationCard(student);
+                // Success
+                playAudioTone('success');
+                hideStatusBanner();
+                displayVerificationCard(studentData);
 
             } catch (err) {
-                console.error("Lookup exception:", err);
-                playSound('error');
-                showToast("Network error. Could not connect to Master Directory.", "error");
+                console.error("Lookup Failed:", err);
+                playAudioTone('error');
+                showStatusBanner("Network Error: Could not reach Google Sheet backend.", "bg-amber-500/10 text-amber-400 border-amber-500/30");
                 setTimeout(() => {
-                    resetScanner();
-                }, 3000);
+                    hideStatusBanner();
+                    isProcessingScan = false;
+                }, 3500);
             }
         }
 
-        function showVerificationCard(student) {
-            currentStudentData = student;
+        function displayVerificationCard(data) {
+            activeStudentData = data;
 
-            studentPhoto.src = (student.photo && student.photo.trim() !== "") 
-                ? student.photo 
-                : `https://placehold.co/200x200/006633/FFFFFF?text=${encodeURIComponent(student.name.charAt(0) || 'S')}`;
-            
-            studentName.innerText = student.name || "Unknown Name";
-            studentIdDisplay.innerText = `ID: ${student.id}`;
-            studentGroup.innerText = student.group || "General CAO Member";
+            studentPhoto.src = (data.photo && data.photo !== "") ? data.photo : `https://placehold.co/200x200/006633/FFFFFF?text=${encodeURIComponent(data.name ? data.name.substring(0, 2) : 'ID')}`;
+            studentName.innerText = data.name || "Unknown Name";
+            studentIdDisplay.innerText = `ID: ${data.id}`;
+            studentGroup.innerText = data.group || "CAO Umbrella Group";
 
-            // Hide Camera Viewfinder & Toast, Show Verification Card
-            scannerWrapper.classList.add('hidden');
-            hideStatusToast();
-            
+            idleCard.classList.add('hidden');
             verificationCard.classList.remove('hidden');
             verificationCard.classList.add('flex');
         }
 
         function resetScanner() {
-            currentStudentData = null;
-            
+            activeStudentData = null;
+            isProcessingScan = false;
+
             verificationCard.classList.add('hidden');
             verificationCard.classList.remove('flex');
-            
-            scannerWrapper.classList.remove('hidden');
-            
-            try {
-                if (html5QrCode && html5QrCode.isScanning) {
-                    html5QrCode.resume();
-                } else {
-                    startScanner();
-                }
-            } catch (e) {
-                startScanner();
-            }
+            idleCard.classList.remove('hidden');
+            hideStatusBanner();
         }
 
-        async function logAttendance(action) {
-            if (!currentStudentData) return;
+        // Post Attendance Log to Google Sheet
+        async function logAttendance(actionType) {
+            if (!activeStudentData) return;
 
-            // UI Loading state
-            btnTimeIn.disabled = true;
-            btnTimeOut.disabled = true;
-            
-            showToast(`Logging Time ${action} for ${currentStudentData.name}...`, "info");
-
-            const payload = {
-                id: currentStudentData.id,
-                name: currentStudentData.name,
-                group: currentStudentData.group,
-                action: action,
-                timestamp: new Date().toISOString()
-            };
+            const actionText = actionType === 'IN' ? 'Time IN' : 'Time OUT';
+            showStatusBanner(`Syncing ${actionText} to Google Sheet...`, "bg-sky-500/10 text-sky-400 border-sky-500/30");
 
             try {
                 await fetch(WEB_APP_URL, {
                     method: 'POST',
-                    mode: 'no-cors', // For Google Apps Script Web App execution
+                    mode: 'no-cors',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({
+                        id: activeStudentData.id,
+                        name: activeStudentData.name,
+                        group: activeStudentData.group,
+                        action: actionText
+                    })
                 });
 
-                playSound('success');
+                // Update Counters & Session Log
+                if (actionType === 'IN') countIn++;
+                else countOut++;
 
-                // Add to Session Logs
-                const logItem = {
-                    name: currentStudentData.name,
-                    id: currentStudentData.id,
-                    group: currentStudentData.group,
-                    action: action,
-                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                };
-                sessionLogs.unshift(logItem);
-                renderSessionLogs();
+                document.getElementById('counter-in').innerText = `IN: ${countIn}`;
+                document.getElementById('counter-out').innerText = `OUT: ${countOut}`;
 
-                showToast(`Success! ${currentStudentData.name} clocked Time ${action}.`, "success");
+                sessionLogs.unshift({
+                    id: activeStudentData.id,
+                    name: activeStudentData.name,
+                    group: activeStudentData.group,
+                    action: actionText,
+                    time: new Date().toLocaleTimeString('en-US', { hour12: false })
+                });
+
+                renderLogsFeed();
+                showStatusBanner(`Successfully Logged ${actionText} for ${activeStudentData.name}!`, "bg-emerald-500/10 text-emerald-400 border-emerald-500/30");
 
                 setTimeout(() => {
-                    btnTimeIn.disabled = false;
-                    btnTimeOut.disabled = false;
                     resetScanner();
-                }, 1500);
+                }, 1800);
 
             } catch (err) {
-                console.error("Post log error:", err);
-                playSound('error');
-                showToast("Failed to sync log with server. Please check internet.", "error");
-                btnTimeIn.disabled = false;
-                btnTimeOut.disabled = false;
+                console.error("Logging Error:", err);
+                showStatusBanner("Error recording log. Check internet connection.", "bg-rose-500/10 text-rose-400 border-rose-500/30");
             }
         }
 
-        function renderSessionLogs() {
-            logCountBadge.innerText = `${sessionLogs.length} logs`;
-
-            if (sessionLogs.length === 0) {
-                logsContainer.innerHTML = `
-                    <div class="h-full flex flex-col items-center justify-center text-slate-400 text-center">
-                        <i class="ph-duotone ph-qr-code text-3xl mb-1 text-slate-300"></i>
-                        <p class="text-xs font-medium">No attendance logs in this session yet.</p>
-                    </div>`;
-                return;
-            }
-
+        function renderLogsFeed() {
+            if (sessionLogs.length === 0) return;
+            emptyLogsMsg.classList.add('hidden');
             logsContainer.innerHTML = '';
-            sessionLogs.forEach(log => {
-                const isTimeIn = log.action === 'IN' || log.action === 'Time IN';
-                const actionBadgeClass = isTimeIn 
-                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300' 
-                    : 'bg-rose-100 text-rose-800 border-rose-300';
 
+            sessionLogs.forEach(log => {
+                const isTimeIn = log.action === 'Time IN';
+                const badgeColor = isTimeIn ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+                
                 logsContainer.innerHTML += `
-                    <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200 shadow-sm text-xs transition">
-                        <div class="flex flex-col">
-                            <span class="font-bold text-slate-800 leading-tight">${log.name}</span>
-                            <span class="text-[10px] text-slate-500 font-mono">${log.id} • ${log.group}</span>
+                    <div class="flex items-center justify-between bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs">
+                        <div class="flex flex-col min-w-0 pr-2">
+                            <span class="font-bold text-slate-100 truncate">${log.name}</span>
+                            <span class="text-[10px] text-slate-400 font-mono">${log.id} • ${log.group}</span>
                         </div>
-                        <div class="flex flex-col items-end gap-0.5">
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${actionBadgeClass}">
-                                ${log.action}
-                            </span>
-                            <span class="text-[10px] text-slate-400 font-mono">${log.time}</span>
+                        <div class="flex flex-col items-end shrink-0">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeColor}">${log.action}</span>
+                            <span class="text-[10px] text-slate-500 font-mono mt-0.5">${log.time}</span>
                         </div>
-                    </div>`;
+                    </div>
+                `;
             });
         }
 
-        function showToast(msg, type = "info") {
-            statusText.innerText = msg;
-            statusToast.classList.remove('hidden', 'bg-emerald-50', 'bg-rose-50', 'bg-amber-50', 'border-emerald-200', 'border-rose-200', 'border-amber-200', 'text-emerald-800', 'text-rose-800', 'text-amber-800');
-
-            if (type === 'success') {
-                statusToast.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
-                statusIcon.className = "ph-bold ph-check-circle text-emerald-600 text-base";
-            } else if (type === 'error') {
-                statusToast.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
-                statusIcon.className = "ph-bold ph-warning-circle text-rose-600 text-base";
-            } else {
-                statusToast.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
-                statusIcon.className = "ph-bold ph-info text-amber-600 text-base";
-            }
-
-            statusToast.classList.remove('hidden');
+        function showStatusBanner(msg, colorClasses) {
+            statusBanner.innerText = msg;
+            statusBanner.className = `w-full px-4 py-2 text-center text-xs font-bold border-b transition-all ${colorClasses}`;
+            statusBanner.classList.remove('hidden');
         }
 
-        function hideStatusToast() {
-            statusToast.classList.add('hidden');
+        function hideStatusBanner() {
+            statusBanner.classList.add('hidden');
         }
 
-        // Manual Input Modal Functions
-        function openManualInputModal() {
+        // Manual Entry Dialog
+        function openManualModal() {
             document.getElementById('manual-modal').classList.remove('hidden');
+            document.getElementById('manual-modal').classList.add('flex');
             document.getElementById('manual-id-input').focus();
         }
 
-        function closeManualInputModal() {
+        function closeManualModal() {
             document.getElementById('manual-modal').classList.add('hidden');
+            document.getElementById('manual-modal').classList.remove('flex');
             document.getElementById('manual-id-input').value = '';
         }
 
-        async function submitManualInput() {
+        async function submitManualId() {
             const inputVal = document.getElementById('manual-id-input').value.trim();
             if (!inputVal) return;
-
-            closeManualInputModal();
             
-            try {
-                await html5QrCode.pause();
-            } catch (e) {}
-
-            showToast(`Searching manual ID: ${inputVal}...`, "info");
-            await lookupStudent(inputVal);
+            closeManualModal();
+            isProcessingScan = true;
+            await processStudentLookup(inputVal);
         }
 
-        // Start initialization on window load
+        // Fullscreen Toggle
+        function toggleFullscreen() {
+            const icon = document.getElementById('fullscreen-icon');
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+                icon.className = "ph-bold ph-arrows-in text-lg text-sky-400";
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                    icon.className = "ph-bold ph-arrows-out text-lg text-sky-400";
+                }
+            }
+        }
+
+        // Launch on window load
         window.onload = initApp;
     </script>
 </body>
