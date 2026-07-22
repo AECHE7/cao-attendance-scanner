@@ -308,31 +308,15 @@
         const cameraStatusText = document.getElementById('camera-status-text');
         const cameraSelect = document.getElementById('camera-select');
 
-        // Audio Feedback Synth
-        function playAudioTone(type) {
-            try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-
-                if (type === 'success') {
-                    osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
-                    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.08); // D6
-                    gain.gain.setValueAtTime(0.2, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
-                    osc.start(ctx.currentTime);
-                    osc.stop(ctx.currentTime + 0.25);
-                } else if (type === 'error') {
-                    osc.frequency.setValueAtTime(300, ctx.currentTime);
-                    osc.frequency.setValueAtTime(200, ctx.currentTime + 0.1);
-                    gain.gain.setValueAtTime(0.3, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
-                    osc.start(ctx.currentTime);
-                    osc.stop(ctx.currentTime + 0.3);
-                }
-            } catch(e) { /* Audio Context muted or unallowed */ }
+        // Text-to-Speech (TTS) Engine
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // Stop any ongoing speech
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.0; // Normal reading speed
+                utterance.pitch = 1.0;
+                window.speechSynthesis.speak(utterance);
+            }
         }
 
         // Initialize App & Clock
@@ -446,7 +430,7 @@
                 const studentData = await response.json();
 
                 if (studentData.error || !studentData.id) {
-                    playAudioTone('error');
+                    speakText("Unregistered I.D. Please try again.");
                     showStatusBanner(`Unregistered ID (${studentId}). Not in Master Directory.`, "bg-rose-500/10 text-rose-400 border-rose-500/30");
                     setTimeout(() => {
                         hideStatusBanner();
@@ -456,13 +440,12 @@
                 }
 
                 // Success
-                playAudioTone('success');
                 hideStatusBanner();
                 displayVerificationCard(studentData);
 
             } catch (err) {
                 console.error("Lookup Failed:", err);
-                playAudioTone('error');
+                speakText("Network error. Please try again.");
                 showStatusBanner("Network Error: Could not reach Google Sheet backend.", "bg-amber-500/10 text-amber-400 border-amber-500/30");
                 setTimeout(() => {
                     hideStatusBanner();
@@ -502,10 +485,11 @@
             showStatusBanner(`Syncing ${actionText} to Google Sheet...`, "bg-sky-500/10 text-sky-400 border-sky-500/30");
 
             try {
-                await fetch(WEB_APP_URL, {
+                const response = await fetch(WEB_APP_URL, {
                     method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
+                    // REMOVED 'no-cors' so the app can read the server's reply
+                    // USING 'text/plain' to bypass browser CORS preflight security checks
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         id: activeStudentData.id,
                         name: activeStudentData.name,
@@ -514,31 +498,67 @@
                     })
                 });
 
-                // Update Counters & Session Log
-                if (actionType === 'IN') countIn++;
-                else countOut++;
+                // Read the reply from Apps Script
+                const resultText = await response.text();
 
-                document.getElementById('counter-in').innerText = `IN: ${countIn}`;
-                document.getElementById('counter-out').innerText = `OUT: ${countOut}`;
+                if (resultText === "Exception logged") {
+                    // HANDLE EXCEPTION (Duplicate IN or missing IN)
+                    const reason = actionType === 'IN' ? "Duplicate Time In blocked. You have already timed in." : "Time out blocked. You have no matching Time In today.";
+                    speakText(`${reason} Try again.`);
+                    showStatusBanner(`Action Blocked: Invalid sequence (See Exceptions log)`, "bg-amber-500/10 text-amber-400 border-amber-500/30");
+                    
+                    // Add a yellow "BLOCKED" log to the UI feed
+                    sessionLogs.unshift({
+                        id: activeStudentData.id,
+                        name: activeStudentData.name,
+                        group: activeStudentData.group,
+                        action: 'BLOCKED',
+                        time: new Date().toLocaleTimeString('en-US', { hour12: false })
+                    });
+                    renderLogsFeed();
+                    
+                    setTimeout(() => {
+                        resetScanner();
+                    }, 3500);
 
-                sessionLogs.unshift({
-                    id: activeStudentData.id,
-                    name: activeStudentData.name,
-                    group: activeStudentData.group,
-                    action: actionText,
-                    time: new Date().toLocaleTimeString('en-US', { hour12: false })
-                });
+                } else {
+                    // HANDLE SUCCESS
+                    if (actionType === 'IN') {
+                        countIn++;
+                        // Clean up group name for speech (e.g. "Maestro Singers (Bass)" -> "Maestro Singers")
+                        const cleanGroupName = activeStudentData.group.split('(')[0].trim();
+                        speakText(`Welcome to ${cleanGroupName}`);
+                    } else {
+                        countOut++;
+                        speakText(`Good bye ${activeStudentData.name}`);
+                    }
 
-                renderLogsFeed();
-                showStatusBanner(`Successfully Logged ${actionText} for ${activeStudentData.name}!`, "bg-emerald-500/10 text-emerald-400 border-emerald-500/30");
+                    document.getElementById('counter-in').innerText = `IN: ${countIn}`;
+                    document.getElementById('counter-out').innerText = `OUT: ${countOut}`;
 
-                setTimeout(() => {
-                    resetScanner();
-                }, 1800);
+                    sessionLogs.unshift({
+                        id: activeStudentData.id,
+                        name: activeStudentData.name,
+                        group: activeStudentData.group,
+                        action: actionText,
+                        time: new Date().toLocaleTimeString('en-US', { hour12: false })
+                    });
+
+                    renderLogsFeed();
+                    showStatusBanner(`Successfully Logged ${actionText} for ${activeStudentData.name}!`, "bg-emerald-500/10 text-emerald-400 border-emerald-500/30");
+
+                    setTimeout(() => {
+                        resetScanner();
+                    }, 1800);
+                }
 
             } catch (err) {
                 console.error("Logging Error:", err);
+                speakText("Error recording log. Check internet connection.");
                 showStatusBanner("Error recording log. Check internet connection.", "bg-rose-500/10 text-rose-400 border-rose-500/30");
+                setTimeout(() => {
+                    resetScanner();
+                }, 3000);
             }
         }
 
@@ -549,7 +569,12 @@
 
             sessionLogs.forEach(log => {
                 const isTimeIn = log.action === 'Time IN';
-                const badgeColor = isTimeIn ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+                const isBlocked = log.action === 'BLOCKED';
+                
+                // Color Code the Logs: Green (IN), Red (OUT), Amber (BLOCKED)
+                let badgeColor = 'bg-rose-500/10 text-rose-400 border-rose-500/30'; 
+                if (isTimeIn) badgeColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+                if (isBlocked) badgeColor = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
                 
                 logsContainer.innerHTML += `
                     <div class="flex items-center justify-between bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-xs">
