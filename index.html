@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CAO Attendance Scanner</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#006633">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -49,6 +51,9 @@ body { font-family:'Inter',sans-serif; }
     </div>
   </div>
   <div class="flex items-center gap-2">
+    <span id="pending-badge" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold">
+      <i class="ph-bold ph-cloud-arrow-up"></i> <span id="pending-count">0</span> pending
+    </span>
     <button onclick="toggleCameraFacing()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700 flex items-center gap-1.5 text-xs font-bold">
       <i class="ph-bold ph-camera-rotate text-base text-clsu-gold"></i><span class="hidden sm:inline">Flip cam</span>
     </button>
@@ -202,6 +207,11 @@ window.onload = () => {
   updateClock(); setInterval(updateClock, 1000);
   initScanner();
   if (!passcode) showPasscodeModal();
+  refreshPendingBadge();
+  window.addEventListener('online', flushQueue);
+  setInterval(flushQueue, 20000); // also retry periodically in case the 'online' event is missed
+  flushQueue();
+  registerServiceWorker();
 };
 
 function updateClock(){ document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-US',{hour12:false}); }
@@ -367,14 +377,26 @@ async function logAttendance(action){
   document.getElementById('verification-card').classList.add('hidden');
   showStatus(`Syncing ${action}…`, "bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse");
 
+  const scanUuid = (crypto.randomUUID ? crypto.randomUUID() : 'scan-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+  const payload = { action, id:s.id, name:s.name, group:s.group, pc:passcode, scanUuid };
+
+  if (!navigator.onLine){
+    queueScan(payload, s, action);
+    return;
+  }
+
   try {
-    const res = await fetch(WEB_APP_URL, {
-      method:'POST',
-      body: JSON.stringify({ action, id:s.id, name:s.name, group:s.group, pc:passcode })
-    });
+    const res = await fetch(WEB_APP_URL, { method:'POST', body: JSON.stringify(payload) });
     const r = await res.json();
     setConnection(true);
+    handleLogResult(r, s, action);
+  } catch(err){
+    setConnection(false);
+    queueScan(payload, s, action);
+  }
+}
 
+function handleLogResult(r, s, action){
     if (r.status === "Exception logged" || r.status === "Cooldown"){
       stats.blocked++; beepErr();
       flashResult('err','ph-prohibit', r.status === "Cooldown" ? 'Slow down' : 'Blocked', r.message);
@@ -405,13 +427,66 @@ async function logAttendance(action){
     }
     refreshStats();
     setTimeout(resetScanner, 1800);
-  } catch(err){
-    setConnection(false); beepErr();
-    flashResult('err','ph-wifi-slash','Sync failed','The log was not saved — rescan when back online');
-    speakText("Failed to log attendance.");
-    setTimeout(resetScanner, 2500);
+}
+
+/* ── offline queue (Phase 10) ── */
+const QUEUE_KEY = 'cao_scan_queue';
+function getQueue(){ try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch(e){ return []; } }
+function saveQueue(q){ localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); refreshPendingBadge(); }
+
+function queueScan(payload, s, action){
+  const q = getQueue();
+  q.push({ payload, name:s.name, action, queuedAt: Date.now() });
+  saveQueue(q);
+  beepErr();
+  flashResult('warn','ph-cloud-arrow-up','Saved offline', `${s.name}'s ${action} will sync when back online`);
+  speakText("No connection. Saved for later.");
+  refreshStats();
+  setTimeout(resetScanner, 1800);
+}
+
+function refreshPendingBadge(){
+  const n = getQueue().length;
+  const badge = document.getElementById('pending-badge');
+  document.getElementById('pending-count').innerText = n;
+  badge.classList.toggle('hidden', n === 0);
+  badge.classList.toggle('flex', n > 0);
+}
+
+let flushing = false;
+async function flushQueue(){
+  if (flushing || !navigator.onLine) return;
+  const q = getQueue();
+  if (!q.length) return;
+  flushing = true;
+  const remaining = [];
+  for (const item of q){
+    try {
+      const res = await fetch(WEB_APP_URL, { method:'POST', body: JSON.stringify(item.payload) });
+      const r = await res.json();
+      // surface a quiet confirmation for each synced item without the full flash treatment
+      addSessionLog(item.name, item.action, (r.status==='Success'?(r.late?'LATE':'SYNCED'):r.status.toUpperCase()),
+        r.status==='Success' ? (r.late?'text-amber-400':'text-emerald-400') : 'text-rose-400', r.creditedHours);
+    } catch(e){
+      remaining.push(item); // still offline or a transient error — keep it queued
+    }
+  }
+  saveQueue(remaining);
+  flushing = false;
+  if (remaining.length < q.length) {
+    showStatus(`Synced ${q.length - remaining.length} queued scan(s)`, "bg-emerald-500/10 text-emerald-400 border-emerald-500/30");
+    setTimeout(hideStatus, 2500);
   }
 }
+
+/* ── PWA registration ── */
+function registerServiceWorker(){
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+}
+
+
 
 /* ── result flash ── */
 const FLASH_STYLES = {
