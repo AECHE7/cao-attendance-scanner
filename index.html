@@ -86,6 +86,7 @@ body { font-family:'Inter',sans-serif; }
     <div class="relative flex-1 bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center">
       <div id="reader" class="w-full h-full"></div>
     </div>
+    <p class="text-[9px] text-slate-600 text-center mt-2"><i class="ph-bold ph-camera"></i> A snapshot is saved at Time IN for attendance verification only.</p>
     <div id="status-banner" class="hidden mt-3 p-3 rounded-xl text-xs font-bold text-center border transition-all"></div>
   </div>
 
@@ -271,6 +272,27 @@ function toggleCameraFacing(){
   if (html5QrcodeScanner) html5QrcodeScanner.clear().then(initScanner);
 }
 
+/**
+ * Grabs a still frame from the scanner's OWN camera feed (the same video
+ * element html5-qrcode is already reading) — no separate camera request,
+ * no interruption to QR scanning. Returns null if the feed isn't ready,
+ * and the calling code treats that as "no photo, log attendance anyway."
+ */
+function captureCheckinFrame(){
+  try {
+    const video = document.querySelector('#reader video');
+    if (!video || !video.videoWidth) return null;
+    const maxDim = 480;
+    let w = video.videoWidth, h = video.videoHeight;
+    if (w > h && w > maxDim){ h *= maxDim/w; w = maxDim; } else if (h > maxDim){ w *= maxDim/h; h = maxDim; }
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+    return { base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+  } catch (e) { return null; } // camera not ready / permissions quirk — never block the scan for this
+}
+
 async function onScanSuccess(decodedText){
   const scannedId = decodedText.trim();
   const now = Date.now();
@@ -379,6 +401,13 @@ async function logAttendance(action){
 
   const scanUuid = (crypto.randomUUID ? crypto.randomUUID() : 'scan-'+Date.now()+'-'+Math.random().toString(36).slice(2));
   const payload = { action, id:s.id, name:s.name, group:s.group, pc:passcode, scanUuid };
+
+  // Checkin photo: only on Time IN, only a best-effort still frame from the
+  // scanner's own camera feed — never blocks the scan if capture fails.
+  if (action === "Time IN") {
+    const shot = captureCheckinFrame();
+    if (shot) { payload.checkinPhotoBase64 = shot.base64; payload.checkinMimeType = shot.mimeType; }
+  }
 
   if (!navigator.onLine){
     queueScan(payload, s, action);
